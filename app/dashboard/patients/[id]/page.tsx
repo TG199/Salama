@@ -46,6 +46,21 @@ export default function PatientDetailsPage() {
   const [uploadError, setUploadError] = useState('');
   const [isUploading, setIsUploading] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
+  const [showEditModal, setShowEditModal] = useState(false);
+const [editForm, setEditForm] = useState({
+  name: '',
+  age: '',
+  gender: '',
+  phone: '',
+  address: '',
+});
+const [editErrors, setEditErrors] = useState({
+  name: '',
+  age: '',
+  gender: '',
+  phone: '',
+});
+const [isUpdating, setIsUpdating] = useState(false);
 
   // Load patient and files
   useEffect(() => {
@@ -294,6 +309,142 @@ export default function PatientDetailsPage() {
     setIsDragging(false);
   };
 
+  // Open edit modal and populate form
+const handleOpenEditModal = () => {
+  setEditForm({
+    name: patient.name,
+    age: patient.age.toString(),
+    gender: patient.gender,
+    phone: patient.phone,
+    address: patient.address || '',
+  });
+  setShowEditModal(true);
+};
+
+// Handle edit form changes
+const handleEditChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
+  const { name, value } = e.target;
+  setEditForm(prev => ({ ...prev, [name]: value }));
+  
+  // Clear error when user starts typing
+  if (editErrors[name as keyof typeof editErrors]) {
+    setEditErrors(prev => ({ ...prev, [name]: '' }));
+  }
+};
+
+// Validate edit form
+const validateEditForm = () => {
+  const newErrors = {
+    name: '',
+    age: '',
+    gender: '',
+    phone: '',
+  };
+  let isValid = true;
+
+  // Name validation
+  if (!editForm.name.trim()) {
+    newErrors.name = 'Patient name is required';
+    isValid = false;
+  } else if (editForm.name.trim().length < 3) {
+    newErrors.name = 'Name must be at least 3 characters';
+    isValid = false;
+  }
+
+  // Age validation
+  if (!editForm.age) {
+    newErrors.age = 'Age is required';
+    isValid = false;
+  } else if (parseInt(editForm.age) < 0 || parseInt(editForm.age) > 150) {
+    newErrors.age = 'Please enter a valid age (0-150)';
+    isValid = false;
+  }
+
+  // Gender validation
+  if (!editForm.gender) {
+    newErrors.gender = 'Please select gender';
+    isValid = false;
+  }
+
+  // Phone validation
+  if (!editForm.phone.trim()) {
+    newErrors.phone = 'Phone number is required';
+    isValid = false;
+  } else if (!/^\+?[\d\s-()]+$/.test(editForm.phone)) {
+    newErrors.phone = 'Please enter a valid phone number';
+    isValid = false;
+  }
+
+  setEditErrors(newErrors);
+  return isValid;
+};
+
+// Handle patient update
+const handleUpdatePatient = async () => {
+  if (!validateEditForm()) {
+    return;
+  }
+
+  setIsUpdating(true);
+
+  // Simulate API call
+  setTimeout(() => {
+    // Get all patients from localStorage
+    let allPatients: any[] = mockPatients;
+    if (typeof window !== 'undefined') {
+      const savedPatients = localStorage.getItem('salama_patients');
+      if (savedPatients) {
+        allPatients = JSON.parse(savedPatients);
+      }
+    }
+
+    // Find and update the patient
+    const updatedPatients = allPatients.map(p => {
+      if (p.id === patientId) {
+        return {
+          ...p,
+          name: editForm.name,
+          age: parseInt(editForm.age),
+          gender: editForm.gender,
+          phone: editForm.phone,
+          address: editForm.address,
+        };
+      }
+      return p;
+    });
+
+    // Save to localStorage
+    if (typeof window !== 'undefined') {
+      localStorage.setItem('salama_patients', JSON.stringify(updatedPatients));
+    }
+
+    // Update local state
+    setPatient({
+      ...patient,
+      name: editForm.name,
+      age: parseInt(editForm.age),
+      gender: editForm.gender,
+      phone: editForm.phone,
+      address: editForm.address,
+    });
+
+    setIsUpdating(false);
+    setShowEditModal(false);
+    alert('Patient information updated successfully!');
+  }, 1000);
+};
+
+// Close edit modal
+const handleCloseEditModal = () => {
+  setShowEditModal(false);
+  setEditErrors({
+    name: '',
+    age: '',
+    gender: '',
+    phone: '',
+  });
+  };
+
   if (!patient) {
     return (
       <div className="p-6 flex items-center justify-center min-h-screen">
@@ -366,7 +517,9 @@ export default function PatientDetailsPage() {
           </div>
 
           <div className="flex gap-3">
-            <button className="px-4 py-2 border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50 transition-colors">
+            <button 
+              onClick={handleOpenEditModal}
+              className="px-4 py-2 border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50 transition-colors">
               Edit Patient
             </button>
             <button 
@@ -659,6 +812,181 @@ export default function PatientDetailsPage() {
                     </svg>
                     Upload File
                   </>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+        
+      )}
+      {/* Edit Patient Modal */}
+      {showEditModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm" onClick={(e) => {
+          if (e.target === e.currentTarget) handleCloseEditModal();
+        }}>
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-hidden">
+            {/* Modal Header */}
+            <div className="flex items-center justify-between p-6 border-b border-gray-200">
+              <div>
+                <h3 className="text-2xl font-bold text-gray-900">Edit Patient Information</h3>
+                <p className="text-sm text-gray-500 mt-1">Update patient details</p>
+              </div>
+              <button 
+                onClick={handleCloseEditModal}
+                className="text-gray-400 hover:text-gray-600 p-2 hover:bg-gray-100 rounded-lg transition-colors"
+              >
+                <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
+
+            {/* Modal Body */}
+            <div className="p-6 overflow-y-auto max-h-[calc(90vh-140px)]">
+              <div className="space-y-6">
+                {/* Personal Information */}
+                <div>
+                  <h4 className="text-lg font-semibold text-gray-900 mb-4">Personal Information</h4>
+                  
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    {/* Full Name */}
+                    <div className="md:col-span-2">
+                      <label htmlFor="edit-name" className="block text-sm font-medium text-gray-700 mb-1">
+                        Full Name
+                        <span className="text-red-500 ml-1">*</span>
+                      </label>
+                      <input
+                        type="text"
+                        id="edit-name"
+                        name="name"
+                        value={editForm.name}
+                        onChange={handleEditChange}
+                        className={`w-full px-4 py-3 border ${
+                          editErrors.name ? 'border-red-500' : 'border-gray-300'
+                        } rounded-lg focus:ring-2 focus:ring-hospital-blue-500 focus:border-transparent transition-all`}
+                        placeholder="John Doe"
+                      />
+                      {editErrors.name && (
+                        <p className="mt-1 text-sm text-red-600">{editErrors.name}</p>
+                      )}
+                    </div>
+
+                    {/* Age */}
+                    <div>
+                      <label htmlFor="edit-age" className="block text-sm font-medium text-gray-700 mb-1">
+                        Age
+                        <span className="text-red-500 ml-1">*</span>
+                      </label>
+                      <input
+                        type="number"
+                        id="edit-age"
+                        name="age"
+                        value={editForm.age}
+                        onChange={handleEditChange}
+                        min="0"
+                        max="150"
+                        className={`w-full px-4 py-3 border ${
+                          editErrors.age ? 'border-red-500' : 'border-gray-300'
+                        } rounded-lg focus:ring-2 focus:ring-hospital-blue-500 focus:border-transparent transition-all`}
+                        placeholder="34"
+                      />
+                      {editErrors.age && (
+                        <p className="mt-1 text-sm text-red-600">{editErrors.age}</p>
+                      )}
+                    </div>
+
+                    {/* Gender */}
+                    <div>
+                      <label htmlFor="edit-gender" className="block text-sm font-medium text-gray-700 mb-1">
+                        Gender
+                        <span className="text-red-500 ml-1">*</span>
+                      </label>
+                      <select
+                        id="edit-gender"
+                        name="gender"
+                        value={editForm.gender}
+                        onChange={handleEditChange}
+                        className={`w-full px-4 py-3 border ${
+                          editErrors.gender ? 'border-red-500' : 'border-gray-300'
+                        } rounded-lg focus:ring-2 focus:ring-hospital-blue-500 focus:border-transparent transition-all bg-white`}
+                      >
+                        <option value="">Select Gender</option>
+                        <option value="Male">Male</option>
+                        <option value="Female">Female</option>
+                        <option value="Other">Other</option>
+                      </select>
+                      {editErrors.gender && (
+                        <p className="mt-1 text-sm text-red-600">{editErrors.gender}</p>
+                      )}
+                    </div>
+
+                    {/* Phone */}
+                    <div className="md:col-span-2">
+                      <label htmlFor="edit-phone" className="block text-sm font-medium text-gray-700 mb-1">
+                        Phone Number
+                        <span className="text-red-500 ml-1">*</span>
+                      </label>
+                      <input
+                        type="tel"
+                        id="edit-phone"
+                        name="phone"
+                        value={editForm.phone}
+                        onChange={handleEditChange}
+                        className={`w-full px-4 py-3 border ${
+                          editErrors.phone ? 'border-red-500' : 'border-gray-300'
+                        } rounded-lg focus:ring-2 focus:ring-hospital-blue-500 focus:border-transparent transition-all`}
+                        placeholder="+234-801-234-5678"
+                      />
+                      {editErrors.phone && (
+                        <p className="mt-1 text-sm text-red-600">{editErrors.phone}</p>
+                      )}
+                    </div>
+
+                    {/* Address */}
+                    <div className="md:col-span-2">
+                      <label htmlFor="edit-address" className="block text-sm font-medium text-gray-700 mb-1">
+                        Address <span className="text-gray-400 text-xs">(optional)</span>
+                      </label>
+                      <input
+                        type="text"
+                        id="edit-address"
+                        name="address"
+                        value={editForm.address}
+                        onChange={handleEditChange}
+                        className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-hospital-blue-500 focus:border-transparent transition-all"
+                        placeholder="123 Hospital Road, Lagos"
+                      />
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Modal Footer */}
+            <div className="flex items-center justify-end gap-3 p-6 border-t border-gray-200 bg-gray-50">
+              <button
+                type="button"
+                onClick={handleCloseEditModal}
+                disabled={isUpdating}
+                className="px-6 py-2.5 border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed font-medium"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleUpdatePatient}
+                disabled={isUpdating}
+                className="px-6 py-2.5 bg-hospital-blue-500 text-white rounded-lg hover:bg-hospital-blue-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed font-medium flex items-center gap-2"
+              >
+                {isUpdating ? (
+                  <>
+                    <svg className="animate-spin h-5 w-5 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                      <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                    </svg>
+                    Updating...
+                  </>
+                ) : (
+                  'Update Patient'
                 )}
               </button>
             </div>
