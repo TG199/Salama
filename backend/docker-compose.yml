@@ -1,0 +1,62 @@
+version: '3.8'
+
+services:
+  # PostgreSQL Database
+  db:
+    image: postgres:15-alpine
+    container_name: salama-ehr-db
+    environment:
+      POSTGRES_USER: salama
+      POSTGRES_PASSWORD: salama_dev_password
+      POSTGRES_DB: salama_ehr
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U salama"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # FastAPI Application
+  api:
+    build: .
+    container_name: salama-ehr-api
+    ports:
+      - "8000:8000"
+    environment:
+      # Database
+      DATABASE_URL: postgresql://salama:salama_dev_password@db:5432/salama_ehr
+      
+      # AWS Configuration (use your values)
+      AWS_REGION: us-east-1
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY}
+      
+      # Cognito Configuration
+      COGNITO_USER_POOL_ID: ${COGNITO_USER_POOL_ID}
+      COGNITO_CLIENT_ID: ${COGNITO_CLIENT_ID}
+      COGNITO_DOMAIN: ${COGNITO_DOMAIN}
+      
+      # S3 Configuration
+      S3_BUCKET_NAME: ${S3_BUCKET_NAME}
+      
+      # Security
+      SECRET_KEY: your-secret-key-change-in-production
+      
+      # App Configuration
+      DEBUG: "true"
+      LOG_LEVEL: INFO
+      
+      # CORS
+      CORS_ORIGINS: http://localhost:3000,http://localhost:3001
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - ./app:/app/app
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+
+volumes:
+  postgres_data:
