@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import Link from 'next/link';
+import { api } from '@/lib/api';
 
 export default function DashboardLayout({
   children,
@@ -16,22 +17,48 @@ export default function DashboardLayout({
 
   // Check authentication on mount
   useEffect(() => {
-    const userStr = localStorage.getItem('user');
-    
-    if (!userStr) {
-      // Not authenticated, redirect to login
-      router.push('/login');
-    } else {
-      setUser(JSON.parse(userStr));
-      setIsLoading(false);
-    }
-  }, [router]);
+    checkAuth();
+  }, []);
 
-  // Handle logout
-  const handleLogout = () => {
-    if (confirm('Are you sure you want to logout?')) {
+  const checkAuth = async () => {
+    try {
+      // Check if token exists
+      const token = localStorage.getItem('access_token');
+      
+      if (!token) {
+        // Not authenticated, redirect to login
+        router.push('/login');
+        return;
+      }
+
+      // Verify token is still valid by fetching user
+      const userData = await api.getMe();
+      setUser(userData);
+      setIsLoading(false);
+      
+    } catch (error: any) {
+      console.error('Auth check failed:', error);
+      // Token invalid or expired, redirect to login
+      localStorage.removeItem('access_token');
+      localStorage.removeItem('refresh_token');
       localStorage.removeItem('user');
       router.push('/login');
+    }
+  };
+
+  // Handle logout - REAL API CALL
+  const handleLogout = async () => {
+    if (confirm('Are you sure you want to logout?')) {
+      try {
+        // Call API logout endpoint
+        await api.logout();
+      } catch (error) {
+        console.error('Logout error:', error);
+        // Continue with logout even if API call fails
+      } finally {
+        // Redirect to login
+        router.push('/login');
+      }
     }
   };
 
@@ -123,11 +150,11 @@ export default function DashboardLayout({
             <div className="flex items-center">
               <div className="w-10 h-10 bg-hospital-blue-100 rounded-full flex items-center justify-center">
                 <span className="text-hospital-blue-600 font-semibold text-sm">
-                  {user.name.charAt(0)}
+                  {user.name?.charAt(0) || 'U'}
                 </span>
               </div>
-              <div className="ml-3">
-                <p className="text-sm font-medium text-gray-900">{user.name}</p>
+              <div className="ml-3 flex-1 min-w-0">
+                <p className="text-sm font-medium text-gray-900 truncate">{user.name}</p>
                 <p className="text-xs text-gray-500 truncate">{user.email}</p>
               </div>
             </div>
@@ -151,7 +178,7 @@ export default function DashboardLayout({
           <div className="px-6 py-4">
             <h1 className="text-2xl font-bold text-gray-900">
               {pathname === '/dashboard/patients' && 'Patient Dashboard'}
-              {pathname?.startsWith('/dashboard/patients/') && 'Patient Details'}
+              {pathname?.startsWith('/dashboard/patients/') && pathname !== '/dashboard/patients' && 'Patient Details'}
               {pathname === '/dashboard/profile' && 'My Profile'}
             </h1>
           </div>

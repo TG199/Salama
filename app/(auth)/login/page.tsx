@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { api } from '@/lib/api';
 
 export default function LoginPage() {
   const router = useRouter();
@@ -15,6 +16,7 @@ export default function LoginPage() {
     password: '',
   });
   const [isLoading, setIsLoading] = useState(false);
+  const [rememberMe, setRememberMe] = useState(false);
 
   // Handle input changes
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -62,7 +64,7 @@ export default function LoginPage() {
     return isValid;
   };
 
-  // Handle form submission
+  // Handle form submission - REAL API CALL
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     
@@ -72,22 +74,34 @@ export default function LoginPage() {
 
     setIsLoading(true);
 
-    // Simulate API call (2 seconds)
-    // TODO: Replace with actual Cognito authentication
-    setTimeout(() => {
-      console.log('Login data:', formData);
-      
-      // Mock successful login
-      // Store user info (in real app, this would be JWT token)
-      localStorage.setItem('user', JSON.stringify({
-        id: '1',
+    try {
+      // Call real FastAPI backend with Cognito
+      const response = await api.login({
         email: formData.email,
-        name: 'Dr. John Doe',
-      }));
+        password: formData.password,
+      });
 
-      // Redirect to dashboard
+      console.log('Login successful:', response.user);
+
+      // Store remember me preference
+      if (rememberMe) {
+        localStorage.setItem('remember_me', 'true');
+      }
+
+      // Redirect to dashboard (tokens already stored by api.login)
       router.push('/dashboard/patients');
-    }, 2000);
+      
+    } catch (error: any) {
+      console.error('Login error:', error);
+      
+      // Show user-friendly error message
+      setErrors(prev => ({
+        ...prev,
+        password: error.message || 'Incorrect email or password'
+      }));
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   return (
@@ -127,9 +141,10 @@ export default function LoginPage() {
                   autoComplete="email"
                   value={formData.email}
                   onChange={handleChange}
+                  disabled={isLoading}
                   className={`appearance-none block w-full px-4 py-3 border ${
                     errors.email ? 'border-red-500' : 'border-gray-300'
-                  } rounded-lg placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-hospital-blue-500 focus:border-transparent transition-all`}
+                  } rounded-lg placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-hospital-blue-500 focus:border-transparent transition-all disabled:bg-gray-100 disabled:cursor-not-allowed`}
                   placeholder="doctor@hospital.com"
                 />
                 {errors.email && (
@@ -152,9 +167,10 @@ export default function LoginPage() {
                   autoComplete="current-password"
                   value={formData.password}
                   onChange={handleChange}
+                  disabled={isLoading}
                   className={`appearance-none block w-full px-4 py-3 border ${
                     errors.password ? 'border-red-500' : 'border-gray-300'
-                  } rounded-lg placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-hospital-blue-500 focus:border-transparent transition-all`}
+                  } rounded-lg placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-hospital-blue-500 focus:border-transparent transition-all disabled:bg-gray-100 disabled:cursor-not-allowed`}
                   placeholder="••••••••"
                 />
                 {errors.password && (
@@ -170,7 +186,10 @@ export default function LoginPage() {
                   id="remember-me"
                   name="remember-me"
                   type="checkbox"
-                  className="h-4 w-4 text-hospital-blue-500 focus:ring-hospital-blue-500 border-gray-300 rounded cursor-pointer"
+                  checked={rememberMe}
+                  onChange={(e) => setRememberMe(e.target.checked)}
+                  disabled={isLoading}
+                  className="h-4 w-4 text-hospital-blue-500 focus:ring-hospital-blue-500 border-gray-300 rounded cursor-pointer disabled:cursor-not-allowed"
                 />
                 <label htmlFor="remember-me" className="ml-2 block text-sm text-gray-700 cursor-pointer">
                   Remember me
@@ -236,12 +255,18 @@ export default function LoginPage() {
           </div>
         </div>
 
-        {/* Demo Credentials Info */}
-        <div className="mt-6 bg-blue-50 border border-blue-200 rounded-lg p-4">
-          <p className="text-sm text-blue-800 font-medium mb-2">🔑 Demo Credentials (for testing):</p>
-          <p className="text-xs text-blue-700">Email: any valid email format</p>
-          <p className="text-xs text-blue-700">Password: any password (6+ characters)</p>
-        </div>
+        {/* Demo Credentials Info - Remove in Production */}
+        {process.env.NODE_ENV === 'development' && (
+          <div className="mt-6 bg-blue-50 border border-blue-200 rounded-lg p-4">
+            <p className="text-sm text-blue-800 font-medium mb-2">🔑 Development Mode</p>
+            <p className="text-xs text-blue-700">
+              Create an account with signup, then login with those credentials.
+            </p>
+            <p className="text-xs text-blue-700 mt-1">
+              Backend: {process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'}
+            </p>
+          </div>
+        )}
       </div>
     </div>
   );

@@ -1,40 +1,15 @@
 'use client';
 
-import { useState } from 'react';
-import { useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import Link from 'next/link';
-
-// Mock patient data
-const initialPatients = [
-  { id: 1, name: 'Sarah Johnson', age: 34, gender: 'Female', lastVisit: '2024-01-15', phone: '+234-801-234-5678' },
-  { id: 2, name: 'Michael Chen', age: 45, gender: 'Male', lastVisit: '2024-01-14', phone: '+234-802-345-6789' },
-  { id: 3, name: 'Amina Ibrahim', age: 28, gender: 'Female', lastVisit: '2024-01-12', phone: '+234-803-456-7890' },
-  { id: 4, name: 'David Okafor', age: 52, gender: 'Male', lastVisit: '2024-01-10', phone: '+234-804-567-8901' },
-  { id: 5, name: 'Grace Adeyemi', age: 41, gender: 'Female', lastVisit: '2024-01-08', phone: '+234-805-678-9012' },
-];
-
+import { api } from '@/lib/api';
 
 export default function PatientsPage() {
-  const [patients, setPatients] = useState(() => {
-  if (typeof window !== 'undefined') {
-    const savedPatients = localStorage.getItem('salama_patients');
-    if (savedPatients) {
-      return JSON.parse(savedPatients);
-    }
-  }
-  return initialPatients;
-});
-
-// Save to localStorage whenever patients change
-useEffect(() => {
-  if (typeof window !== 'undefined') {
-    localStorage.setItem('salama_patients', JSON.stringify(patients));
-  }
-}, [patients]);
-
+  const [patients, setPatients] = useState<any[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [showAddModal, setShowAddModal] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isLoadingPatients, setIsLoadingPatients] = useState(true);
   
   const [formData, setFormData] = useState({
     name: '',
@@ -53,7 +28,25 @@ useEffect(() => {
     phone: '',
   });
 
-  // Filter patients based on search
+  // Load patients from API
+  useEffect(() => {
+    loadPatients();
+  }, [searchQuery]);
+
+  const loadPatients = async () => {
+    setIsLoadingPatients(true);
+    try {
+      const data = await api.getPatients(searchQuery || undefined);
+      setPatients(data);
+    } catch (error: any) {
+      console.error('Failed to load patients:', error);
+      alert(error.message || 'Failed to load patients. Please try again.');
+    } finally {
+      setIsLoadingPatients(false);
+    }
+  };
+
+  // Filter patients based on search (client-side backup if needed)
   const filteredPatients = patients.filter(patient =>
     patient.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
     patient.phone.includes(searchQuery)
@@ -123,7 +116,7 @@ useEffect(() => {
     return isValid;
   };
 
-  // Handle form submission
+  // Handle form submission - REAL API CALL
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
@@ -133,18 +126,19 @@ useEffect(() => {
 
     setIsSubmitting(true);
 
-    // Simulate API call
-    setTimeout(() => {
-      const newPatient = {
-        id: patients.length + 1,
+    try {
+      // Call real API to create patient
+      const newPatient = await api.createPatient({
         name: formData.name,
         age: parseInt(formData.age),
         gender: formData.gender,
         phone: formData.phone,
-        lastVisit: new Date().toISOString().split('T')[0],
-      };
+        address: formData.address,
+        bloodType: formData.bloodType,
+        allergies: formData.allergies,
+      });
 
-      // Add new patient to list
+      // Add new patient to the list
       setPatients(prev => [newPatient, ...prev]);
 
       // Reset form
@@ -160,11 +154,16 @@ useEffect(() => {
 
       // Close modal
       setShowAddModal(false);
-      setIsSubmitting(false);
 
       // Show success message
       alert(`Patient "${newPatient.name}" added successfully!`);
-    }, 1500);
+      
+    } catch (error: any) {
+      console.error('Failed to create patient:', error);
+      alert(error.message || 'Failed to create patient. Please try again.');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   // Close modal and reset form
@@ -308,13 +307,32 @@ useEffect(() => {
               </tr>
             </thead>
             <tbody className="bg-white divide-y divide-gray-200">
-              {filteredPatients.length === 0 ? (
+              {isLoadingPatients ? (
+                <tr>
+                  <td colSpan={5} className="px-6 py-12 text-center">
+                    <div className="flex flex-col items-center justify-center">
+                      <div className="animate-spin rounded-full h-12 w-12 border-4 border-gray-200 border-t-hospital-blue-500 mb-4"></div>
+                      <p className="text-gray-600">Loading patients...</p>
+                    </div>
+                  </td>
+                </tr>
+              ) : filteredPatients.length === 0 ? (
                 <tr>
                   <td colSpan={5} className="px-6 py-12 text-center">
                     <svg className="mx-auto h-12 w-12 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z" />
                     </svg>
-                    <p className="mt-2 text-sm text-gray-500">No patients found</p>
+                    <p className="mt-2 text-sm text-gray-500">
+                      {searchQuery ? 'No patients found matching your search' : 'No patients yet'}
+                    </p>
+                    {!searchQuery && (
+                      <button
+                        onClick={() => setShowAddModal(true)}
+                        className="mt-4 text-sm text-hospital-blue-500 hover:text-hospital-blue-600 font-medium"
+                      >
+                        Add your first patient
+                      </button>
+                    )}
                   </td>
                 </tr>
               ) : (
@@ -335,7 +353,7 @@ useEffect(() => {
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">{patient.age}</td>
                     <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">{patient.gender}</td>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{patient.lastVisit}</td>
+                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{patient.last_visit || patient.lastVisit}</td>
                     <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
                       <Link 
                         href={`/dashboard/patients/${patient.id}`}
@@ -343,9 +361,6 @@ useEffect(() => {
                       >
                         View
                       </Link>
-                      <button className="text-gray-600 hover:text-gray-900 transition-colors">
-                        Edit
-                      </button>
                     </td>
                   </tr>
                 ))
@@ -369,7 +384,8 @@ useEffect(() => {
               </div>
               <button 
                 onClick={handleCloseModal}
-                className="text-gray-400 hover:text-gray-600 p-2 hover:bg-gray-100 rounded-lg transition-colors"
+                disabled={isSubmitting}
+                className="text-gray-400 hover:text-gray-600 p-2 hover:bg-gray-100 rounded-lg transition-colors disabled:cursor-not-allowed"
               >
                 <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
@@ -397,9 +413,10 @@ useEffect(() => {
                         name="name"
                         value={formData.name}
                         onChange={handleInputChange}
+                        disabled={isSubmitting}
                         className={`w-full px-4 py-3 border ${
                           errors.name ? 'border-red-500' : 'border-gray-300'
-                        } rounded-lg focus:ring-2 focus:ring-hospital-blue-500 focus:border-transparent transition-all`}
+                        } rounded-lg focus:ring-2 focus:ring-hospital-blue-500 focus:border-transparent transition-all disabled:bg-gray-100 disabled:cursor-not-allowed`}
                         placeholder="John Doe"
                       />
                       {errors.name && (
@@ -421,9 +438,10 @@ useEffect(() => {
                         onChange={handleInputChange}
                         min="0"
                         max="150"
+                        disabled={isSubmitting}
                         className={`w-full px-4 py-3 border ${
                           errors.age ? 'border-red-500' : 'border-gray-300'
-                        } rounded-lg focus:ring-2 focus:ring-hospital-blue-500 focus:border-transparent transition-all`}
+                        } rounded-lg focus:ring-2 focus:ring-hospital-blue-500 focus:border-transparent transition-all disabled:bg-gray-100 disabled:cursor-not-allowed`}
                         placeholder="34"
                       />
                       {errors.age && (
@@ -442,9 +460,10 @@ useEffect(() => {
                         name="gender"
                         value={formData.gender}
                         onChange={handleInputChange}
+                        disabled={isSubmitting}
                         className={`w-full px-4 py-3 border ${
                           errors.gender ? 'border-red-500' : 'border-gray-300'
-                        } rounded-lg focus:ring-2 focus:ring-hospital-blue-500 focus:border-transparent transition-all bg-white`}
+                        } rounded-lg focus:ring-2 focus:ring-hospital-blue-500 focus:border-transparent transition-all bg-white disabled:bg-gray-100 disabled:cursor-not-allowed`}
                       >
                         <option value="">Select Gender</option>
                         <option value="Male">Male</option>
@@ -468,9 +487,10 @@ useEffect(() => {
                         name="phone"
                         value={formData.phone}
                         onChange={handleInputChange}
+                        disabled={isSubmitting}
                         className={`w-full px-4 py-3 border ${
                           errors.phone ? 'border-red-500' : 'border-gray-300'
-                        } rounded-lg focus:ring-2 focus:ring-hospital-blue-500 focus:border-transparent transition-all`}
+                        } rounded-lg focus:ring-2 focus:ring-hospital-blue-500 focus:border-transparent transition-all disabled:bg-gray-100 disabled:cursor-not-allowed`}
                         placeholder="+234-801-234-5678"
                       />
                       {errors.phone && (
@@ -488,7 +508,8 @@ useEffect(() => {
                         name="bloodType"
                         value={formData.bloodType}
                         onChange={handleInputChange}
-                        className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-hospital-blue-500 focus:border-transparent transition-all bg-white"
+                        disabled={isSubmitting}
+                        className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-hospital-blue-500 focus:border-transparent transition-all bg-white disabled:bg-gray-100 disabled:cursor-not-allowed"
                       >
                         <option value="">Select Blood Type</option>
                         <option value="A+">A+</option>
@@ -513,7 +534,8 @@ useEffect(() => {
                         name="address"
                         value={formData.address}
                         onChange={handleInputChange}
-                        className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-hospital-blue-500 focus:border-transparent transition-all"
+                        disabled={isSubmitting}
+                        className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-hospital-blue-500 focus:border-transparent transition-all disabled:bg-gray-100 disabled:cursor-not-allowed"
                         placeholder="123 Hospital Road, Lagos"
                       />
                     </div>
@@ -534,7 +556,8 @@ useEffect(() => {
                       value={formData.allergies}
                       onChange={handleInputChange}
                       rows={3}
-                      className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-hospital-blue-500 focus:border-transparent transition-all resize-none"
+                      disabled={isSubmitting}
+                      className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-hospital-blue-500 focus:border-transparent transition-all resize-none disabled:bg-gray-100 disabled:cursor-not-allowed"
                       placeholder="Penicillin, Peanuts, etc."
                     />
                   </div>

@@ -3,33 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
-
-// Mock patient data (in real app, this would come from API)
-const mockPatients = [
-  { id: 1, name: 'Sarah Johnson', age: 34, gender: 'Female', lastVisit: '2024-01-15', phone: '+234-801-234-5678', address: '123 Hospital Road, Lagos' },
-  { id: 2, name: 'Michael Chen', age: 45, gender: 'Male', lastVisit: '2024-01-14', phone: '+234-802-345-6789', address: '456 Medical Avenue, Abuja' },
-  { id: 3, name: 'Amina Ibrahim', age: 28, gender: 'Female', lastVisit: '2024-01-12', phone: '+234-803-456-7890', address: '789 Health Street, Kano' },
-  { id: 4, name: 'David Okafor', age: 52, gender: 'Male', lastVisit: '2024-01-10', phone: '+234-804-567-8901', address: '321 Clinic Lane, Port Harcourt' },
-  { id: 5, name: 'Grace Adeyemi', age: 41, gender: 'Female', lastVisit: '2024-01-08', phone: '+234-805-678-9012', address: '654 Care Boulevard, Ibadan' },
-];
-
-// Initial mock medical files
-const initialMockFiles: Record<number, any[]> = {
-  1: [
-    { id: 1, patientId: 1, filename: 'blood_test_2024.pdf', fileType: 'Lab Report', uploadedAt: '2024-01-15', size: '2.4 MB', fileData: null },
-    { id: 2, patientId: 1, filename: 'chest_xray.jpg', fileType: 'X-Ray', uploadedAt: '2024-01-10', size: '5.1 MB', fileData: null },
-  ],
-  2: [
-    { id: 3, patientId: 2, filename: 'brain_mri_scan.dcm', fileType: 'MRI Scan', uploadedAt: '2024-01-14', size: '45.2 MB', fileData: null },
-  ],
-  3: [
-    { id: 4, patientId: 3, filename: 'ultrasound_report.pdf', fileType: 'Ultrasound', uploadedAt: '2024-01-12', size: '3.8 MB', fileData: null },
-  ],
-  4: [
-    { id: 5, patientId: 4, filename: 'ecg_reading.pdf', fileType: 'ECG Report', uploadedAt: '2024-01-10', size: '1.5 MB', fileData: null },
-  ],
-  5: [],
-};
+import { api } from '@/lib/api';
 
 export default function PatientDetailsPage() {
   const params = useParams();
@@ -38,7 +12,10 @@ export default function PatientDetailsPage() {
   
   const [patient, setPatient] = useState<any>(null);
   const [medicalFiles, setMedicalFiles] = useState<any[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
   const [showUploadModal, setShowUploadModal] = useState(false);
+  const [showEditModal, setShowEditModal] = useState(false);
+  
   const [uploadForm, setUploadForm] = useState({
     fileType: '',
     file: null as File | null,
@@ -46,55 +23,46 @@ export default function PatientDetailsPage() {
   const [uploadError, setUploadError] = useState('');
   const [isUploading, setIsUploading] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
-  const [showEditModal, setShowEditModal] = useState(false);
-const [editForm, setEditForm] = useState({
-  name: '',
-  age: '',
-  gender: '',
-  phone: '',
-  address: '',
-});
-const [editErrors, setEditErrors] = useState({
-  name: '',
-  age: '',
-  gender: '',
-  phone: '',
-});
-const [isUpdating, setIsUpdating] = useState(false);
+  
+  const [editForm, setEditForm] = useState({
+    name: '',
+    age: '',
+    gender: '',
+    phone: '',
+    address: '',
+  });
+  const [editErrors, setEditErrors] = useState({
+    name: '',
+    age: '',
+    gender: '',
+    phone: '',
+  });
+  const [isUpdating, setIsUpdating] = useState(false);
 
-  // Load patient and files
+  // Load patient and files from API
   useEffect(() => {
-    // Get patients from localStorage
-    let patientsData = mockPatients;
-    if (typeof window !== 'undefined') {
-      const savedPatients = localStorage.getItem('salama_patients');
-      if (savedPatients) {
-        patientsData = JSON.parse(savedPatients);
-      }
-    }
+    loadPatientData();
+  }, [patientId]);
 
-    // Find patient by ID
-    const foundPatient = patientsData.find(p => p.id === patientId);
-    
-    if (!foundPatient) {
+  const loadPatientData = async () => {
+    setIsLoading(true);
+    try {
+      // Load patient information
+      const patientData = await api.getPatient(patientId);
+      setPatient(patientData);
+
+      // Load medical files
+      const filesData = await api.getPatientFiles(patientId);
+      setMedicalFiles(filesData);
+      
+    } catch (error: any) {
+      console.error('Failed to load patient:', error);
+      alert(error.message || 'Patient not found');
       router.push('/dashboard/patients');
-      return;
+    } finally {
+      setIsLoading(false);
     }
-
-    setPatient(foundPatient);
-
-    // Load medical files from localStorage
-    if (typeof window !== 'undefined') {
-      const savedFiles = localStorage.getItem('salama_medical_files');
-      if (savedFiles) {
-        const allFiles = JSON.parse(savedFiles);
-        setMedicalFiles(allFiles.filter((f: any) => f.patientId === patientId));
-      } else {
-        // Initialize with mock data
-        setMedicalFiles(initialMockFiles[patientId] || []);
-      }
-    }
-  }, [patientId, router]);
+  };
 
   // File type options
   const fileTypes = [
@@ -123,15 +91,6 @@ const [isUpdating, setIsUpdating] = useState(false);
       'Other': { icon: '📄', color: 'bg-gray-100 text-gray-600' },
     };
     return icons[fileType] || icons['Other'];
-  };
-
-  // Format file size
-  const formatFileSize = (bytes: number) => {
-    if (bytes === 0) return '0 Bytes';
-    const k = 1024;
-    const sizes = ['Bytes', 'KB', 'MB', 'GB'];
-    const i = Math.floor(Math.log(bytes) / Math.log(k));
-    return Math.round(bytes / Math.pow(k, i) * 100) / 100 + ' ' + sizes[i];
   };
 
   // Handle file selection
@@ -191,7 +150,7 @@ const [isUpdating, setIsUpdating] = useState(false);
     }
   };
 
-  // Handle file upload
+  // Handle file upload - REAL API CALL TO S3
   const handleUpload = async () => {
     if (!uploadForm.fileType) {
       setUploadError('Please select a file type');
@@ -204,104 +163,55 @@ const [isUpdating, setIsUpdating] = useState(false);
     }
 
     setIsUploading(true);
+    setUploadError('');
 
-    // Convert file to base64 for localStorage storage
-    const reader = new FileReader();
-    reader.onload = () => {
-      const fileData = reader.result as string;
+    try {
+      // Upload to S3 via backend API
+      const result = await api.uploadFile(
+        patientId,
+        uploadForm.file,
+        uploadForm.fileType
+      );
 
-      // Create new file record
-      const newFile = {
-        id: Date.now(),
-        patientId: patientId,
-        filename: uploadForm.file!.name,
-        fileType: uploadForm.fileType,
-        uploadedAt: new Date().toISOString().split('T')[0],
-        size: formatFileSize(uploadForm.file!.size),
-        fileData: fileData, // Base64 encoded file data
-        mimeType: uploadForm.file!.type,
-      };
-
-      // Get all files from localStorage
-      let allFiles: any[] = [];
-      if (typeof window !== 'undefined') {
-        const savedFiles = localStorage.getItem('salama_medical_files');
-        if (savedFiles) {
-          allFiles = JSON.parse(savedFiles);
-        } else {
-          // Initialize with mock data for all patients
-          allFiles = Object.values(initialMockFiles).flat();
-        }
-      }
-
-      // Add new file
-      allFiles.push(newFile);
-
-      // Save to localStorage
-      if (typeof window !== 'undefined') {
-        localStorage.setItem('salama_medical_files', JSON.stringify(allFiles));
-      }
-
-      // Update state
-      setMedicalFiles(allFiles.filter(f => f.patientId === patientId));
+      // Add to files list
+      setMedicalFiles(prev => [result.file, ...prev]);
 
       // Reset form
       setUploadForm({ fileType: '', file: null });
-      setIsUploading(false);
       setShowUploadModal(false);
 
-      // Show success
-      alert(`File "${newFile.filename}" uploaded successfully!`);
-    };
-
-    reader.onerror = () => {
-      setUploadError('Error reading file. Please try again.');
+      alert(`File "${result.file.filename}" uploaded successfully!`);
+      
+    } catch (error: any) {
+      console.error('Upload failed:', error);
+      setUploadError(error.message || 'Upload failed. Please try again.');
+    } finally {
       setIsUploading(false);
-    };
-
-    // Simulate upload delay
-    setTimeout(() => {
-      reader.readAsDataURL(uploadForm.file!);
-    }, 1000);
-  };
-
-  // Handle file download
-  const handleDownload = (file: any) => {
-    if (!file.fileData) {
-      alert('File data not available for download');
-      return;
-    }
-
-    // Create a download link
-    const link = document.createElement('a');
-    link.href = file.fileData;
-    link.download = file.filename;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-  };
-
-  // Handle file view
-  const handleView = (file: any) => {
-    if (!file.fileData) {
-      alert('File data not available for viewing');
-      return;
-    }
-
-    // Open in new tab
-    const newWindow = window.open();
-    if (newWindow) {
-      if (file.mimeType.startsWith('image/')) {
-        newWindow.document.write(`<img src="${file.fileData}" style="max-width: 100%; height: auto;" />`);
-      } else if (file.mimeType === 'application/pdf') {
-        newWindow.location.href = file.fileData;
-      } else {
-        newWindow.document.write(`<pre>${file.fileData}</pre>`);
-      }
     }
   };
 
-  // Close modal
+  // Handle file download - FROM S3
+  const handleDownload = async (file: any) => {
+    try {
+      await api.downloadFile(file.id, file.filename);
+    } catch (error: any) {
+      console.error('Download failed:', error);
+      alert(error.message || 'Download failed');
+    }
+  };
+
+  // Handle file view - FROM S3
+  const handleView = async (file: any) => {
+    try {
+      const url = await api.viewFile(file.id);
+      window.open(url, '_blank');
+    } catch (error: any) {
+      console.error('View failed:', error);
+      alert(error.message || 'Failed to open file');
+    }
+  };
+
+  // Close upload modal
   const handleCloseModal = () => {
     setShowUploadModal(false);
     setUploadForm({ fileType: '', file: null });
@@ -309,143 +219,122 @@ const [isUpdating, setIsUpdating] = useState(false);
     setIsDragging(false);
   };
 
-  // Open edit modal and populate form
-const handleOpenEditModal = () => {
-  setEditForm({
-    name: patient.name,
-    age: patient.age.toString(),
-    gender: patient.gender,
-    phone: patient.phone,
-    address: patient.address || '',
-  });
-  setShowEditModal(true);
-};
-
-// Handle edit form changes
-const handleEditChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
-  const { name, value } = e.target;
-  setEditForm(prev => ({ ...prev, [name]: value }));
-  
-  // Clear error when user starts typing
-  if (editErrors[name as keyof typeof editErrors]) {
-    setEditErrors(prev => ({ ...prev, [name]: '' }));
-  }
-};
-
-// Validate edit form
-const validateEditForm = () => {
-  const newErrors = {
-    name: '',
-    age: '',
-    gender: '',
-    phone: '',
+  // Open edit modal
+  const handleOpenEditModal = () => {
+    if (!patient) return;
+    
+    setEditForm({
+      name: patient.name,
+      age: patient.age.toString(),
+      gender: patient.gender,
+      phone: patient.phone,
+      address: patient.address || '',
+    });
+    setShowEditModal(true);
   };
-  let isValid = true;
 
-  // Name validation
-  if (!editForm.name.trim()) {
-    newErrors.name = 'Patient name is required';
-    isValid = false;
-  } else if (editForm.name.trim().length < 3) {
-    newErrors.name = 'Name must be at least 3 characters';
-    isValid = false;
-  }
+  // Handle edit form changes
+  const handleEditChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
+    const { name, value } = e.target;
+    setEditForm(prev => ({ ...prev, [name]: value }));
+    
+    // Clear error when user starts typing
+    if (editErrors[name as keyof typeof editErrors]) {
+      setEditErrors(prev => ({ ...prev, [name]: '' }));
+    }
+  };
 
-  // Age validation
-  if (!editForm.age) {
-    newErrors.age = 'Age is required';
-    isValid = false;
-  } else if (parseInt(editForm.age) < 0 || parseInt(editForm.age) > 150) {
-    newErrors.age = 'Please enter a valid age (0-150)';
-    isValid = false;
-  }
+  // Validate edit form
+  const validateEditForm = () => {
+    const newErrors = {
+      name: '',
+      age: '',
+      gender: '',
+      phone: '',
+    };
+    let isValid = true;
 
-  // Gender validation
-  if (!editForm.gender) {
-    newErrors.gender = 'Please select gender';
-    isValid = false;
-  }
-
-  // Phone validation
-  if (!editForm.phone.trim()) {
-    newErrors.phone = 'Phone number is required';
-    isValid = false;
-  } else if (!/^\+?[\d\s-()]+$/.test(editForm.phone)) {
-    newErrors.phone = 'Please enter a valid phone number';
-    isValid = false;
-  }
-
-  setEditErrors(newErrors);
-  return isValid;
-};
-
-// Handle patient update
-const handleUpdatePatient = async () => {
-  if (!validateEditForm()) {
-    return;
-  }
-
-  setIsUpdating(true);
-
-  // Simulate API call
-  setTimeout(() => {
-    // Get all patients from localStorage
-    let allPatients: any[] = mockPatients;
-    if (typeof window !== 'undefined') {
-      const savedPatients = localStorage.getItem('salama_patients');
-      if (savedPatients) {
-        allPatients = JSON.parse(savedPatients);
-      }
+    // Name validation
+    if (!editForm.name.trim()) {
+      newErrors.name = 'Patient name is required';
+      isValid = false;
+    } else if (editForm.name.trim().length < 3) {
+      newErrors.name = 'Name must be at least 3 characters';
+      isValid = false;
     }
 
-    // Find and update the patient
-    const updatedPatients = allPatients.map(p => {
-      if (p.id === patientId) {
-        return {
-          ...p,
-          name: editForm.name,
-          age: parseInt(editForm.age),
-          gender: editForm.gender,
-          phone: editForm.phone,
-          address: editForm.address,
-        };
-      }
-      return p;
-    });
-
-    // Save to localStorage
-    if (typeof window !== 'undefined') {
-      localStorage.setItem('salama_patients', JSON.stringify(updatedPatients));
+    // Age validation
+    if (!editForm.age) {
+      newErrors.age = 'Age is required';
+      isValid = false;
+    } else if (parseInt(editForm.age) < 0 || parseInt(editForm.age) > 150) {
+      newErrors.age = 'Please enter a valid age (0-150)';
+      isValid = false;
     }
 
-    // Update local state
-    setPatient({
-      ...patient,
-      name: editForm.name,
-      age: parseInt(editForm.age),
-      gender: editForm.gender,
-      phone: editForm.phone,
-      address: editForm.address,
-    });
+    // Gender validation
+    if (!editForm.gender) {
+      newErrors.gender = 'Please select gender';
+      isValid = false;
+    }
 
-    setIsUpdating(false);
+    // Phone validation
+    if (!editForm.phone.trim()) {
+      newErrors.phone = 'Phone number is required';
+      isValid = false;
+    } else if (!/^\+?[\d\s-()]+$/.test(editForm.phone)) {
+      newErrors.phone = 'Please enter a valid phone number';
+      isValid = false;
+    }
+
+    setEditErrors(newErrors);
+    return isValid;
+  };
+
+  // Handle patient update - REAL API CALL
+  const handleUpdatePatient = async () => {
+    if (!validateEditForm()) {
+      return;
+    }
+
+    setIsUpdating(true);
+
+    try {
+      // Update via API
+      const updatedPatient = await api.updatePatient(patientId, {
+        name: editForm.name,
+        age: parseInt(editForm.age),
+        gender: editForm.gender,
+        phone: editForm.phone,
+        address: editForm.address || undefined,
+      });
+
+      // Update local state
+      setPatient(updatedPatient);
+      setShowEditModal(false);
+      alert('Patient information updated successfully!');
+      
+    } catch (error: any) {
+      console.error('Update failed:', error);
+      alert(error.message || 'Update failed. Please try again.');
+    } finally {
+      setIsUpdating(false);
+    }
+  };
+
+  // Close edit modal
+  const handleCloseEditModal = () => {
     setShowEditModal(false);
-    alert('Patient information updated successfully!');
-  }, 1000);
-};
-
-// Close edit modal
-const handleCloseEditModal = () => {
-  setShowEditModal(false);
-  setEditErrors({
-    name: '',
-    age: '',
-    gender: '',
-    phone: '',
-  });
+    setEditErrors({
+      name: '',
+      age: '',
+      gender: '',
+      phone: '',
+    });
   };
 
-  if (!patient) {
+  // Show loading state
+  if (isLoading) {
     return (
       <div className="p-6 flex items-center justify-center min-h-screen">
         <div className="text-center">
@@ -454,6 +343,10 @@ const handleCloseEditModal = () => {
         </div>
       </div>
     );
+  }
+
+  if (!patient) {
+    return null;
   }
 
   return (
@@ -511,7 +404,7 @@ const handleCloseEditModal = () => {
                 </div>
               )}
               <div className="mt-2 text-sm text-gray-500">
-                Last visit: {patient.lastVisit}
+                Last visit: {patient.last_visit || patient.lastVisit}
               </div>
             </div>
           </div>
@@ -584,7 +477,7 @@ const handleCloseEditModal = () => {
       <div className="bg-white rounded-xl shadow-sm border border-gray-200">
         <div className="px-6 py-4 border-b border-gray-200">
           <h3 className="text-lg font-semibold text-gray-900">Medical Records</h3>
-          <p className="text-sm text-gray-500 mt-1">Uploaded medical files and documents</p>
+          <p className="text-sm text-gray-500 mt-1">Uploaded medical files and documents (stored in S3)</p>
         </div>
 
         <div className="p-6">
@@ -607,7 +500,7 @@ const handleCloseEditModal = () => {
             // Files List
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
               {medicalFiles.map((file) => {
-                const { icon, color } = getFileIcon(file.fileType);
+                const { icon, color } = getFileIcon(file.file_type || file.fileType);
                 return (
                   <div
                     key={file.id}
@@ -617,21 +510,16 @@ const handleCloseEditModal = () => {
                       <div className={`w-12 h-12 rounded-lg ${color} flex items-center justify-center text-2xl`}>
                         {icon}
                       </div>
-                      <button className="text-gray-400 hover:text-gray-600">
-                        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 5v.01M12 12v.01M12 19v.01M12 6a1 1 0 110-2 1 1 0 010 2zm0 7a1 1 0 110-2 1 1 0 010 2zm0 7a1 1 0 110-2 1 1 0 010 2z" />
-                        </svg>
-                      </button>
                     </div>
                     
                     <h4 className="font-medium text-gray-900 mb-1 truncate" title={file.filename}>
                       {file.filename}
                     </h4>
-                    <p className="text-sm text-gray-500 mb-2">{file.fileType}</p>
+                    <p className="text-sm text-gray-500 mb-2">{file.file_type || file.fileType}</p>
                     
                     <div className="flex items-center justify-between text-xs text-gray-500">
-                      <span>{file.uploadedAt}</span>
-                      <span>{file.size}</span>
+                      <span>{new Date(file.uploaded_at || file.uploadedAt).toLocaleDateString()}</span>
+                      <span>{file.file_size || file.fileSize}</span>
                     </div>
 
                     <div className="mt-4 flex gap-2">
@@ -666,11 +554,12 @@ const handleCloseEditModal = () => {
             <div className="flex items-center justify-between p-6 border-b border-gray-200">
               <div>
                 <h3 className="text-2xl font-bold text-gray-900">Upload Medical File</h3>
-                <p className="text-sm text-gray-500 mt-1">Upload patient medical records and documents</p>
+                <p className="text-sm text-gray-500 mt-1">Upload to AWS S3 via backend</p>
               </div>
               <button 
                 onClick={handleCloseModal}
-                className="text-gray-400 hover:text-gray-600 p-2 hover:bg-gray-100 rounded-lg transition-colors"
+                disabled={isUploading}
+                className="text-gray-400 hover:text-gray-600 p-2 hover:bg-gray-100 rounded-lg transition-colors disabled:cursor-not-allowed"
               >
                 <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
@@ -691,7 +580,8 @@ const handleCloseEditModal = () => {
                     id="fileType"
                     value={uploadForm.fileType}
                     onChange={(e) => setUploadForm(prev => ({ ...prev, fileType: e.target.value }))}
-                    className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-hospital-blue-500 focus:border-transparent transition-all bg-white"
+                    disabled={isUploading}
+                    className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-hospital-blue-500 focus:border-transparent transition-all bg-white disabled:bg-gray-100 disabled:cursor-not-allowed"
                   >
                     <option value="">Select File Type</option>
                     {fileTypes.map(type => (
@@ -715,7 +605,7 @@ const handleCloseEditModal = () => {
                       isDragging 
                         ? 'border-hospital-blue-500 bg-hospital-blue-50' 
                         : 'border-gray-300 hover:border-gray-400'
-                    }`}
+                    } ${isUploading ? 'opacity-50 cursor-not-allowed' : ''}`}
                   >
                     <svg className="mx-auto h-16 w-16 text-gray-400 mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
@@ -724,16 +614,18 @@ const handleCloseEditModal = () => {
                     {uploadForm.file ? (
                       <div className="space-y-2">
                         <p className="text-sm font-medium text-gray-900">{uploadForm.file.name}</p>
-                        <p className="text-xs text-gray-500">{formatFileSize(uploadForm.file.size)}</p>
-                        <button
-                          type="button"
-                          onClick={() => setUploadForm(prev => ({ ...prev, file: null }))}
-                          className="text-sm text-red-600 hover:text-red-700 font-medium"
-                        >
-                          Remove file
-                        </button>
+                        <p className="text-xs text-gray-500">{(uploadForm.file.size / 1024 / 1024).toFixed(2)} MB</p>
+                        {!isUploading && (
+                          <button
+                            type="button"
+                            onClick={() => setUploadForm(prev => ({ ...prev, file: null }))}
+                            className="text-sm text-red-600 hover:text-red-700 font-medium"
+                          >
+                            Remove file
+                          </button>
+                        )}
                       </div>
-                       ) : (
+                    ) : (
                       <>
                         <p className="text-gray-700 mb-2">
                           <span className="font-medium">Click to upload</span> or drag and drop
@@ -745,12 +637,13 @@ const handleCloseEditModal = () => {
                           type="file"
                           onChange={handleFileSelect}
                           accept=".pdf,.jpg,.jpeg,.png,.gif,.dcm,image/*,application/pdf"
+                          disabled={isUploading}
                           className="hidden"
                           id="fileUpload"
                         />
                         <label
                           htmlFor="fileUpload"
-                          className="inline-block px-6 py-3 bg-hospital-blue-500 text-white rounded-lg hover:bg-hospital-blue-600 transition-colors cursor-pointer font-medium"
+                          className="inline-block px-6 py-3 bg-hospital-blue-500 text-white rounded-lg hover:bg-hospital-blue-600 transition-colors cursor-pointer font-medium disabled:cursor-not-allowed"
                         >
                           Choose File
                         </label>
@@ -803,7 +696,7 @@ const handleCloseEditModal = () => {
                       <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
                       <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
                     </svg>
-                    Uploading...
+                    Uploading to S3...
                   </>
                 ) : (
                   <>
@@ -817,8 +710,8 @@ const handleCloseEditModal = () => {
             </div>
           </div>
         </div>
-        
       )}
+
       {/* Edit Patient Modal */}
       {showEditModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm" onClick={(e) => {
@@ -829,11 +722,12 @@ const handleCloseEditModal = () => {
             <div className="flex items-center justify-between p-6 border-b border-gray-200">
               <div>
                 <h3 className="text-2xl font-bold text-gray-900">Edit Patient Information</h3>
-                <p className="text-sm text-gray-500 mt-1">Update patient details</p>
+                <p className="text-sm text-gray-500 mt-1">Update patient details in database</p>
               </div>
               <button 
                 onClick={handleCloseEditModal}
-                className="text-gray-400 hover:text-gray-600 p-2 hover:bg-gray-100 rounded-lg transition-colors"
+                disabled={isUpdating}
+                className="text-gray-400 hover:text-gray-600 p-2 hover:bg-gray-100 rounded-lg transition-colors disabled:cursor-not-allowed"
               >
                 <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
@@ -861,9 +755,10 @@ const handleCloseEditModal = () => {
                         name="name"
                         value={editForm.name}
                         onChange={handleEditChange}
+                        disabled={isUpdating}
                         className={`w-full px-4 py-3 border ${
                           editErrors.name ? 'border-red-500' : 'border-gray-300'
-                        } rounded-lg focus:ring-2 focus:ring-hospital-blue-500 focus:border-transparent transition-all`}
+                        } rounded-lg focus:ring-2 focus:ring-hospital-blue-500 focus:border-transparent transition-all disabled:bg-gray-100 disabled:cursor-not-allowed`}
                         placeholder="John Doe"
                       />
                       {editErrors.name && (
@@ -885,9 +780,10 @@ const handleCloseEditModal = () => {
                         onChange={handleEditChange}
                         min="0"
                         max="150"
+                        disabled={isUpdating}
                         className={`w-full px-4 py-3 border ${
                           editErrors.age ? 'border-red-500' : 'border-gray-300'
-                        } rounded-lg focus:ring-2 focus:ring-hospital-blue-500 focus:border-transparent transition-all`}
+                        } rounded-lg focus:ring-2 focus:ring-hospital-blue-500 focus:border-transparent transition-all disabled:bg-gray-100 disabled:cursor-not-allowed`}
                         placeholder="34"
                       />
                       {editErrors.age && (
@@ -906,9 +802,10 @@ const handleCloseEditModal = () => {
                         name="gender"
                         value={editForm.gender}
                         onChange={handleEditChange}
+                        disabled={isUpdating}
                         className={`w-full px-4 py-3 border ${
                           editErrors.gender ? 'border-red-500' : 'border-gray-300'
-                        } rounded-lg focus:ring-2 focus:ring-hospital-blue-500 focus:border-transparent transition-all bg-white`}
+                        } rounded-lg focus:ring-2 focus:ring-hospital-blue-500 focus:border-transparent transition-all bg-white disabled:bg-gray-100 disabled:cursor-not-allowed`}
                       >
                         <option value="">Select Gender</option>
                         <option value="Male">Male</option>
@@ -932,9 +829,10 @@ const handleCloseEditModal = () => {
                         name="phone"
                         value={editForm.phone}
                         onChange={handleEditChange}
+                        disabled={isUpdating}
                         className={`w-full px-4 py-3 border ${
                           editErrors.phone ? 'border-red-500' : 'border-gray-300'
-                        } rounded-lg focus:ring-2 focus:ring-hospital-blue-500 focus:border-transparent transition-all`}
+                        } rounded-lg focus:ring-2 focus:ring-hospital-blue-500 focus:border-transparent transition-all disabled:bg-gray-100 disabled:cursor-not-allowed`}
                         placeholder="+234-801-234-5678"
                       />
                       {editErrors.phone && (
@@ -953,7 +851,8 @@ const handleCloseEditModal = () => {
                         name="address"
                         value={editForm.address}
                         onChange={handleEditChange}
-                        className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-hospital-blue-500 focus:border-transparent transition-all"
+                        disabled={isUpdating}
+                        className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-hospital-blue-500 focus:border-transparent transition-all disabled:bg-gray-100 disabled:cursor-not-allowed"
                         placeholder="123 Hospital Road, Lagos"
                       />
                     </div>
